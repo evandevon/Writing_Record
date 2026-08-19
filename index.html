@@ -1,1 +1,848 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Multi-Panel Handwriting Repeater (Prototype)</title>
+<style>
+  :root {
+    --bg: #eef2f7;
+    --panel: #ffffff;
+    --ink-line: #cfe0f5;
+    --margin-line: #f3b7c2;
+    --accent: #3457d5;
+    --accent-dark: #24378f;
+    --text: #1f2a3c;
+    --muted: #6b7688;
+    --danger: #c94b4b;
+  }
 
+  * { box-sizing: border-box; }
+
+  html, body { height: 100%; }
+
+  body {
+    margin: 0;
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+  }
+
+  header {
+    flex: none;
+    padding: 8px 24px;
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    column-gap: 10px;
+    row-gap: 0;
+  }
+  header h1 { margin: 0; font-size: 1.05rem; white-space: nowrap; }
+  header p { margin: 0; color: var(--muted); font-size: 0.8rem; }
+
+  .toolbar {
+    flex: none;
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 24px;
+    background: rgba(238, 242, 247, 0.95);
+    backdrop-filter: blur(4px);
+    border-bottom: 1px solid #dbe3ee;
+  }
+
+  button {
+    cursor: pointer;
+    border: 1px solid #c7d1e0;
+    background: var(--panel);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: 0.9rem;
+    transition: background 0.15s, transform 0.05s;
+  }
+  button:hover { background: #f5f8fc; }
+  button:active { transform: translateY(1px); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: var(--accent-dark); }
+  button.ghost { background: transparent; }
+
+  .toolbar .spacer { flex: 1; }
+  .toolbar label {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 0.85rem; color: var(--muted);
+  }
+
+  main#board {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 20px;
+    padding: 16px 24px;
+    overflow-x: auto;
+  }
+
+  .section {
+    position: relative;
+    background: var(--panel);
+    border: 1px solid #dbe3ee;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 1px 3px rgba(20, 30, 60, 0.06);
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0%;
+    min-width: 260px;
+    min-height: 0;
+  }
+
+  .section-header {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    padding: 10px 12px;
+    background: #f7f9fc;
+    border-bottom: 1px solid #e4eaf3;
+  }
+
+  .section-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .swatches { display: flex; gap: 4px; align-items: center; }
+  .swatch {
+    width: 20px; height: 20px; border-radius: 50%;
+    border: 1px solid rgba(0,0,0,0.15);
+    padding: 0; cursor: pointer;
+  }
+  .swatch.active { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--accent); }
+
+  .section-controls select,
+  .section-controls input[type="color"],
+  .section-controls input[type="range"] {
+    border-radius: 6px;
+    border: 1px solid #c7d1e0;
+    padding: 3px;
+    font-size: 0.8rem;
+  }
+  .section-controls input[type="color"] { width: 26px; height: 24px; padding: 2px; }
+
+  .icon-btn { padding: 5px 8px; font-size: 0.85rem; line-height: 1; }
+  .icon-btn.danger { color: var(--danger); border-color: #f0c9c9; }
+  .icon-btn.eraser-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  .action-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 8px 12px;
+    border-bottom: 1px solid #eef1f7;
+  }
+  .action-row .spacer { flex: 1; }
+  .action-row .status { font-size: 0.78rem; color: var(--muted); white-space: nowrap; }
+
+  .page-wrap {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 14px 14px 0;
+  }
+
+  .page {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 100px;
+    overflow: hidden;
+    background-image:
+      linear-gradient(90deg, transparent 34px, var(--margin-line) 34px, var(--margin-line) 35px, transparent 35px),
+      repeating-linear-gradient(var(--panel) 0px, var(--panel) 33px, var(--ink-line) 34px);
+    background-color: var(--panel);
+    border: 1px solid #e4eaf3;
+    border-radius: 6px;
+  }
+
+  .ink-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    cursor: crosshair;
+  }
+
+  .height-handle {
+    height: 14px;
+    margin: 0 14px 10px;
+    cursor: row-resize;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .height-handle::after {
+    content: '';
+    width: 36px; height: 4px;
+    border-radius: 3px;
+    background: #d8e0ee;
+    transition: background .15s;
+  }
+  .height-handle:hover::after, .height-handle:active::after { background: var(--accent); }
+
+  .width-handle {
+    position: absolute;
+    top: 0; right: 0; bottom: 0;
+    width: 10px;
+    cursor: col-resize;
+    z-index: 6;
+  }
+  .width-handle::after {
+    content: '';
+    position: absolute;
+    top: 8px; bottom: 8px; right: 3px;
+    width: 4px;
+    border-radius: 3px;
+    background: transparent;
+    transition: background .15s;
+  }
+  .width-handle:hover::after, .width-handle:active::after { background: var(--accent); opacity: 0.6; }
+
+  footer { flex: none; text-align: center; color: var(--muted); font-size: 0.8rem; padding: 8px 20px; }
+
+  @media print {
+    .toolbar, .section-header, .action-row, .height-handle, .width-handle { display: none; }
+    body { background: #fff; display: block; }
+    main#board { display: block; padding: 0; overflow: visible; }
+    .section { box-shadow: none; border: none; page-break-after: always; overflow: visible; }
+    .page-wrap { padding: 0; }
+    .page { min-height: 500px; }
+    footer { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Multi-Panel Handwriting Repeater</h1>
+  <p>Ink each problem by hand, then Play to replay it &mdash; drag a panel's edges to resize it.</p>
+</header>
+
+<div class="toolbar">
+  <button class="primary" id="playAll">&#9654; Play all</button>
+  <button id="pauseAll">&#10073;&#10073; Pause all</button>
+  <button id="clearAll">&#8635; Clear all</button>
+  <button id="addSection">+ Add panel</button>
+  <span class="spacer"></span>
+  <label>Default playback speed
+    <input type="range" id="globalSpeed" min="1" max="10" value="5">
+  </label>
+  <button id="printBoard" class="ghost">Print / Save PDF</button>
+</div>
+
+<main id="board"></main>
+
+<footer>Runs entirely in your browser &mdash; nothing you draw is sent anywhere. Prototype, not affiliated with handwritingrepeater.org.</footer>
+
+<template id="section-template">
+  <div class="section">
+    <div class="section-header">
+      <div class="section-controls">
+        <div class="swatches">
+          <button type="button" class="swatch active" data-color="#1a1a1a" style="background:#1a1a1a" title="Black"></button>
+          <button type="button" class="swatch" data-color="#1a3fa0" style="background:#1a3fa0" title="Blue"></button>
+          <button type="button" class="swatch" data-color="#c62828" style="background:#c62828" title="Red"></button>
+          <button type="button" class="swatch" data-color="#2e7d32" style="background:#2e7d32" title="Green"></button>
+        </div>
+        <input type="color" class="pen-color" value="#1a1a1a" title="Custom ink color">
+        <select class="pen-width" title="Pen size">
+          <option value="2">Thin</option>
+          <option value="4" selected>Medium</option>
+          <option value="8">Thick</option>
+        </select>
+        <button type="button" class="icon-btn eraser-btn" title="Eraser">&#9003;</button>
+        <input type="range" class="section-speed" min="1" max="10" value="5" title="Playback speed">
+        <label style="font-size:0.78rem; color:#6b7688; display:flex; align-items:center; gap:3px;">
+          <input type="checkbox" class="loop-toggle"> loop
+        </label>
+        <button type="button" class="icon-btn danger remove-btn" title="Remove panel">&#10005;</button>
+      </div>
+    </div>
+    <div class="action-row">
+      <button type="button" class="undo-btn">&#8617; Undo</button>
+      <button type="button" class="clear-btn">Clear</button>
+      <button type="button" class="icon-btn ghost copy-png-btn" title="Copy a still image (PNG) of this panel to your clipboard">PNG</button>
+      <button type="button" class="icon-btn ghost copy-gif-btn" title="Download an animated GIF of this panel's drawing, at the current playback speed">GIF</button>
+      <span class="spacer"></span>
+      <span class="status">draw here</span>
+      <button type="button" class="play-btn primary">&#9654; Play</button>
+    </div>
+    <div class="page-wrap">
+      <div class="page">
+        <canvas class="ink-canvas"></canvas>
+      </div>
+    </div>
+    <div class="height-handle" title="Drag to resize height"></div>
+    <div class="width-handle" title="Drag to resize width"></div>
+  </div>
+</template>
+
+<!--
+  Vendored copy of gifenc v1.0.3 (MIT License) by Matt DesLauriers
+  https://github.com/mattdesl/gifenc — a small, dependency-free GIF encoder + color
+  quantizer. Inlined here (rather than loaded from a CDN at runtime) so the whole
+  tool stays a single, offline-friendly index.html with no external script
+  dependency for the "Download animation" feature. Unmodified except the final line,
+  which exposes the three functions the app needs on `window.gifenc` instead of
+  using ES module `export`.
+-->
+<script type="module">
+var t={signature:"GIF",version:"89a",trailer:59,extensionIntroducer:33,applicationExtensionLabel:255,graphicControlExtensionLabel:249,imageSeparator:44,signatureSize:3,versionSize:3,globalColorTableFlagMask:128,colorResolutionMask:112,sortFlagMask:8,globalColorTableSizeMask:7,applicationIdentifierSize:8,applicationAuthCodeSize:3,disposalMethodMask:28,userInputFlagMask:2,transparentColorFlagMask:1,localColorTableFlagMask:128,interlaceFlagMask:64,idSortFlagMask:32,localColorTableSizeMask:7};function e(t=256){let e=0,r=new Uint8Array(t);return{get buffer(){return r.buffer},reset(){e=0},bytesView(){return r.subarray(0,e)},bytes(){return r.slice(0,e)},writeByte(t){n(e+1),r[e]=t,e++},writeBytes(t,a=0,i=t.length){n(e+i);for(let n=0;n<i;n++)r[e++]=t[n+a]},writeBytesView(t,a=0,i=t.byteLength){n(e+i),r.set(t.subarray(a,a+i),e),e+=i}};function n(t){var n=r.length;if(n>=t)return;var a=1024*1024;t=Math.max(t,n*(n<a?2:1.125)>>>0),n!=0&&(t=Math.max(t,256));let i=r;r=new Uint8Array(t),e>0&&r.set(i.subarray(0,e),0)}}var r=12,n=5003,a=[0,1,3,7,15,31,63,127,255,511,1023,2047,4095,8191,16383,32767,65535];function i(t,i,l,o,f=e(512),c=new Uint8Array(256),u=new Int32Array(n),s=new Int32Array(n)){let w=u.length,y=Math.max(2,o);c.fill(0),s.fill(0),u.fill(-1);let h=0,g=0,b=y+1,p=b,B=!1,A=p,d=(1<<A)-1,m=1<<b-1,M=m+1,v=m+2,k=0,x=l[0],C=0;for(let t=w;t<65536;t*=2)++C;C=8-C,f.writeByte(y),I(m);let U=l.length;for(let t=1;t<U;t++){t:{let e=l[t],n=(e<<r)+x,a=e<<C^x;if(u[a]===n){x=s[a];break t}let i=a===0?1:w-a;for(;u[a]>=0;)if(a-=i,a<0&&(a+=w),u[a]===n){x=s[a];break t}I(x),x=e,v<1<<r?(s[a]=v++,u[a]=n):(u.fill(-1),v=m+2,B=!0,I(m))}}return I(x),I(M),f.writeByte(0),f.bytesView();function I(t){for(h&=a[g],g>0?h|=t<<g:h=t,g+=A;g>=8;)c[k++]=h&255,k>=254&&(f.writeByte(k),f.writeBytesView(c,0,k),k=0),h>>=8,g-=8;if((v>d||B)&&(B?(A=p,d=(1<<A)-1,B=!1):(++A,d=A===r?1<<A:(1<<A)-1)),t==M){for(;g>0;)c[k++]=h&255,k>=254&&(f.writeByte(k),f.writeBytesView(c,0,k),k=0),h>>=8,g-=8;k>0&&(f.writeByte(k),f.writeBytesView(c,0,k),k=0)}}}var l=i;function o(t,e,r){return t<<8&63488|e<<2&992|r>>3}function f(t,e,r,n){return t>>4|e&240|(r&240)<<4|(n&240)<<8}function c(t,e,r){return t>>4<<8|e&240|r>>4}function u(t,e,r){return t<e?e:t>r?r:t}function s(t){return t*t}function w(t,e,r){var n=0,a=1e100;let i=t[e],l=i.cnt,o=i.ac,f=i.rc,c=i.gc,u=i.bc;for(var w=i.fw;w!=0;w=t[w].fw){let e=t[w],i=e.cnt,h=l*i/(l+i);if(!(h>=a)){var y=0;r&&(y+=h*s(e.ac-o),y>=a)||(y+=h*s(e.rc-f),!(y>=a)&&(y+=h*s(e.gc-c),!(y>=a)&&(y+=h*s(e.bc-u),!(y>=a)&&(a=y,n=w))))}}i.err=a,i.nn=n}function y(){return{ac:0,rc:0,gc:0,bc:0,cnt:0,nn:0,fw:0,bk:0,tm:0,mtm:0,err:0}}function h(t,e){let r=e==="rgb444"?4096:65536,n=new Array(r),a=t.length;if(e==="rgba4444")for(let e=0;e<a;++e){let r=t[e],a=r>>24&255,i=r>>16&255,l=r>>8&255,o=r&255,c=f(o,l,i,a),u=c in n?n[c]:n[c]=y();u.rc+=o,u.gc+=l,u.bc+=i,u.ac+=a,u.cnt++}else if(e==="rgb444")for(let e=0;e<a;++e){let r=t[e],a=r>>16&255,i=r>>8&255,l=r&255,o=c(l,i,a),f=o in n?n[o]:n[o]=y();f.rc+=l,f.gc+=i,f.bc+=a,f.cnt++}else for(let e=0;e<a;++e){let r=t[e],a=r>>16&255,i=r>>8&255,l=r&255,f=o(l,i,a),c=f in n?n[f]:n[f]=y();c.rc+=l,c.gc+=i,c.bc+=a,c.cnt++}return n}function g(t,e,r={}){let{format:n="rgb565",clearAlpha:a=!0,clearAlphaColor:i=0,clearAlphaThreshold:l=0,oneBitAlpha:o=!1}=r;if(!t||!t.buffer)throw new Error("quantize() expected RGBA Uint8Array data");if(!(t instanceof Uint8Array)&&!(t instanceof Uint8ClampedArray))throw new Error("quantize() expected RGBA Uint8Array data");let f=new Uint32Array(t.buffer),c=r.useSqrt!==!1,y=n==="rgba4444",g=h(f,n),p=g.length,B=p-1,A=new Uint32Array(p+1);for(var d=0,m=0;m<p;++m){let t=g[m];if(t!=null){var M=1/t.cnt;y&&(t.ac*=M),t.rc*=M,t.gc*=M,t.bc*=M,g[d++]=t}}s(e)/d<.022&&(c=!1);for(var m=0;m<d-1;++m)g[m].fw=m+1,g[m+1].bk=m,c&&(g[m].cnt=Math.sqrt(g[m].cnt));c&&(g[m].cnt=Math.sqrt(g[m].cnt));var v,k,x;for(m=0;m<d;++m){w(g,m,!1);var C=g[m].err;for(k=++A[0];k>1&&(x=k>>1,!(g[v=A[x]].err<=C));k=x)A[k]=v;A[k]=m}var U=d-e;for(m=0;m<U;){for(var I;;){var z=A[1];if(I=g[z],I.tm>=I.mtm&&g[I.nn].mtm<=I.tm)break;I.mtm==B?z=A[1]=A[A[0]--]:(w(g,z,!1),I.tm=m);var C=g[z].err;for(k=1;(x=k+k)<=A[0]&&(x<A[0]&&g[A[x]].err>g[A[x+1]].err&&x++,!(C<=g[v=A[x]].err));k=x)A[k]=v;A[k]=z}var F=g[I.nn],E=I.cnt,S=F.cnt,M=1/(E+S);y&&(I.ac=M*(E*I.ac+S*F.ac)),I.rc=M*(E*I.rc+S*F.rc),I.gc=M*(E*I.gc+S*F.gc),I.bc=M*(E*I.bc+S*F.bc),I.cnt+=F.cnt,I.mtm=++m,g[F.bk].fw=F.fw,g[F.fw].bk=F.bk,F.mtm=B}let q=[];var G=0;for(m=0;;++G){let t=u(Math.round(g[m].rc),0,255),e=u(Math.round(g[m].gc),0,255),r=u(Math.round(g[m].bc),0,255),n=255;if(y){if(n=u(Math.round(g[m].ac),0,255),o){let t=typeof o=="number"?o:127;n=n<=t?0:255}a&&n<=l&&(t=e=r=i,n=0)}let f=y?[t,e,r,n]:[t,e,r];if(b(q,f)||q.push(f),(m=g[m].fw)==0)break}return q}function b(t,e){for(let r=0;r<t.length;r++){let n=t[r],a=n[0]===e[0]&&n[1]===e[1]&&n[2]===e[2],i=n.length>=4&&e.length>=4?n[3]===e[3]:!0;if(a&&i)return!0}return!1}function p(t,e){var r=0,n;for(n=0;n<t.length;n++){let a=t[n]-e[n];r+=a*a}return r}function B(t,e){return e>1?Math.round(t/e)*e:t}function A(t,{roundRGB:e=5,roundAlpha:r=10,oneBitAlpha:n=null}={}){let a=new Uint32Array(t.buffer);for(let t=0;t<a.length;t++){let i=a[t],l=i>>24&255,o=i>>16&255,f=i>>8&255,c=i&255;if(l=B(l,r),n){let t=typeof n=="number"?n:127;l=l<=t?0:255}c=B(c,e),f=B(f,e),o=B(o,e),a[t]=l<<24|o<<16|f<<8|c<<0}}function d(t,e,r="rgb565"){if(!t||!t.buffer)throw new Error("quantize() expected RGBA Uint8Array data");if(!(t instanceof Uint8Array)&&!(t instanceof Uint8ClampedArray))throw new Error("quantize() expected RGBA Uint8Array data");if(e.length>256)throw new Error("applyPalette() only works with 256 colors or less");let n=new Uint32Array(t.buffer),a=n.length,i=r==="rgb444"?4096:65536,l=new Uint8Array(a),u=new Array(i);if(r==="rgba4444")for(let t=0;t<a;t++){let r=n[t],a=r>>24&255,i=r>>16&255,o=r>>8&255,c=r&255,s=f(c,o,i,a),w=s in u?u[s]:u[s]=m(c,o,i,a,e);l[t]=w}else{let t=r==="rgb444"?c:o;for(let r=0;r<a;r++){let a=n[r],i=a>>16&255,o=a>>8&255,f=a&255,c=t(f,o,i),s=c in u?u[c]:u[c]=M(f,o,i,e);l[r]=s}}return l}function m(t,e,r,n,a){let i=0,l=1e100;for(let o=0;o<a.length;o++){let f=a[o],c=f[3],u=k(c-n);if(u>l)continue;let s=f[0];if(u+=k(s-t),u>l)continue;let w=f[1];if(u+=k(w-e),u>l)continue;let y=f[2];u+=k(y-r),!(u>l)&&(l=u,i=o)}return i}function M(t,e,r,n){let a=0,i=1e100;for(let l=0;l<n.length;l++){let o=n[l],f=o[0],c=k(f-t);if(c>i)continue;let u=o[1];if(c+=k(u-e),c>i)continue;let s=o[2];c+=k(s-r),!(c>i)&&(i=c,a=l)}return a}function v(t,e,r=5){if(!t.length||!e.length)return;let n=t.map((t=>t.slice(0,3))),a=r*r,i=t[0].length;for(let r=0;r<e.length;r++){let l=e[r];l.length<i?l=[l[0],l[1],l[2],255]:l.length>i?l=l.slice(0,3):l=l.slice();let o=C(n,l.slice(0,3),p),f=o[0],c=o[1];c>0&&c<=a&&(t[f]=l)}}function k(t){return t*t}function x(t,e,r=p){let n=Infinity,a=-1;for(let i=0;i<t.length;i++){let l=t[i],o=r(e,l);o<n&&(n=o,a=i)}return a}function C(t,e,r=p){let n=Infinity,a=-1;for(let i=0;i<t.length;i++){let l=t[i],o=r(e,l);o<n&&(n=o,a=i)}return[a,n]}function U(t,e,r=p){return t[x(t,e,r)]}function I(r={}){let{initialCapacity:n=4096,auto:a=!0}=r,i=e(n),l=5003,o=new Uint8Array(256),f=new Int32Array(l),c=new Int32Array(l),u=!1;return{reset(){i.reset(),u=!1},finish(){i.writeByte(t.trailer)},bytes(){return i.bytes()},bytesView(){return i.bytesView()},get buffer(){return i.buffer},get stream(){return i},writeHeader:s,writeFrame(t,e,r,n={}){let{transparent:l=!1,transparentIndex:w=0,delay:y=0,palette:h=null,repeat:g=0,colorDepth:b=8,dispose:p=-1}=n,B=!1;if(a?u||(B=!0,s(),u=!0):B=Boolean(n.first),e=Math.max(0,Math.floor(e)),r=Math.max(0,Math.floor(r)),B){if(!h)throw new Error("First frame must include a { palette } option");F(i,e,r,h,b),S(i,h),g>=0&&E(i,g)}let A=Math.round(y/10);z(i,p,A,l,w);let d=Boolean(h)&&!B;q(i,e,r,d?h:null),d&&S(i,h),G(i,t,e,r,b,o,f,c)}};function s(){T(i,"GIF89a")}}function z(t,e,r,n,a){t.writeByte(33),t.writeByte(249),t.writeByte(4),a<0&&(a=0,n=!1);var i,l;n?(i=1,l=2):(i=0,l=0),e>=0&&(l=e&7),l<<=2;let o=0;t.writeByte(0|l|o|i),V(t,r),t.writeByte(a||0),t.writeByte(0)}function F(t,e,r,n,a=8){let i=1,l=0,o=R(n.length)-1,f=i<<7|a-1<<4|l<<3|o,c=0,u=0;V(t,e),V(t,r),t.writeBytes([f,c,u])}function E(t,e){t.writeByte(33),t.writeByte(255),t.writeByte(11),T(t,"NETSCAPE2.0"),t.writeByte(3),t.writeByte(1),V(t,e),t.writeByte(0)}function S(t,e){let r=1<<R(e.length);for(let n=0;n<r;n++){let r=[0,0,0];n<e.length&&(r=e[n]),t.writeByte(r[0]),t.writeByte(r[1]),t.writeByte(r[2])}}function q(t,e,r,n){if(t.writeByte(44),V(t,0),V(t,0),V(t,e),V(t,r),n){let e=0,r=0,a=R(n.length)-1;t.writeByte(128|e|r|0|a)}else t.writeByte(0)}function G(t,e,r,n,a=8,i,o,f){l(r,n,e,a,t,i,o,f)}function V(t,e){t.writeByte(e&255),t.writeByte(e>>8&255)}function T(t,e){for(var r=0;r<e.length;r++)t.writeByte(e.charCodeAt(r))}function R(t){return Math.max(Math.ceil(Math.log2(t)),1)}var P=I;
+// -- end vendored gifenc source; expose what the app script below needs --
+window.gifenc = { GIFEncoder: I, quantize: g, applyPalette: d };
+</script>
+
+<script>
+(function () {
+  const board = document.getElementById('board');
+  const template = document.getElementById('section-template');
+  const globalSpeed = document.getElementById('globalSpeed');
+
+  const MIN_PANEL_WIDTH = 240;
+  const MIN_PANEL_HEIGHT = 140;
+  const MAX_PANEL_HEIGHT = 640;
+  const MAX_GAP_MS = 1200; // compress long "thinking" pauses between strokes during playback
+
+  // Must match the ruled-paper CSS on .page (background-image gradients below).
+  const LINE_SPACING = 34;
+  const LINE_Y0 = 33;
+  const MARGIN_X = 34;
+
+  // GIF export tuning — keep exports fast and small rather than exporting every
+  // raw pointer-move as a frame (which produced huge, slow-to-encode GIFs when we
+  // tried that in the frame-by-frame tool).
+  const GIF_FPS = 12;
+  const GIF_MAX_FRAMES = 200;
+  const GIF_MAX_DIM = 480;
+
+  let counter = 0;
+  const sections = new Map();
+
+  const INITIAL_PANEL_COUNT = 3;
+
+  function speedFactor(v) { return Number(v) / 5; } // slider value 5 == true recorded speed (1x)
+
+  function setStatus(state, text) { state.els.status.textContent = text; }
+
+  function clearCanvas(state) {
+    if (!state.ctx) return;
+    state.ctx.clearRect(0, 0, state.cssW || 0, state.cssH || 0);
+  }
+
+  function drawStrokeUpTo(ctx, stroke, count) {
+    if (count <= 0) return;
+    ctx.save();
+    ctx.globalCompositeOperation = stroke.erase ? 'destination-out' : 'source-over';
+    ctx.strokeStyle = stroke.color;
+    ctx.fillStyle = stroke.color;
+    ctx.lineWidth = stroke.width;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const p0 = stroke.points[0];
+    ctx.beginPath();
+    ctx.arc(p0.x, p0.y, stroke.width / 2, 0, Math.PI * 2);
+    ctx.fill();
+    if (count > 1) {
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      for (let i = 1; i < count; i++) ctx.lineTo(stroke.points[i].x, stroke.points[i].y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function redrawAll(state) {
+    if (!state.ctx) return;
+    clearCanvas(state);
+    state.strokes.forEach(stroke => drawStrokeUpTo(state.ctx, stroke, stroke.points.length));
+  }
+
+  // The ruled-paper look is a CSS background on .page, not part of the canvas —
+  // fine for on-screen display, but an exported PNG/GIF needs it baked in or it
+  // would just show ink floating on a blank square. This reproduces those same
+  // lines on an offscreen canvas at export time.
+  function paintPaper(ctx, w, h) {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#cfe0f5';
+    ctx.lineWidth = 1;
+    for (let y = LINE_Y0 + 0.5; y < h; y += LINE_SPACING) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = '#f3b7c2';
+    ctx.beginPath();
+    ctx.moveTo(MARGIN_X + 0.5, 0);
+    ctx.lineTo(MARGIN_X + 0.5, h);
+    ctx.stroke();
+  }
+
+  function filenameFor(state) {
+    return 'panel-' + state.id;
+  }
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
+  function flashStatus(state, text, revertMs) {
+    state.els.status.textContent = text;
+    clearTimeout(state.statusRevertTimer);
+    state.statusRevertTimer = setTimeout(() => {
+      setStatus(state, state.playing ? 'playing…' : (state.strokes.length ? 'ready to play' : 'draw here'));
+    }, revertMs || 2400);
+  }
+
+  async function copyImagePanel(state) {
+    const w = state.cssW || 1, h = state.cssH || 1;
+    const scale = 2; // export a still at 2x for a crisper paste
+    const out = document.createElement('canvas');
+    out.width = Math.round(w * scale);
+    out.height = Math.round(h * scale);
+    const ctx = out.getContext('2d');
+    ctx.scale(scale, scale);
+    paintPaper(ctx, w, h);
+    state.strokes.forEach(s => drawStrokeUpTo(ctx, s, s.points.length));
+
+    out.toBlob(async blob => {
+      if (!blob) { flashStatus(state, 'image export failed'); return; }
+      try {
+        if (!window.ClipboardItem) throw new Error('Clipboard API unavailable');
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        flashStatus(state, 'image copied ✓');
+      } catch (err) {
+        downloadBlob(blob, filenameFor(state) + '.png');
+        flashStatus(state, 'clipboard blocked — downloaded PNG instead', 3600);
+      }
+    }, 'image/png');
+  }
+
+  async function buildGifBlob(state) {
+    const { GIFEncoder, quantize, applyPalette } = window.gifenc;
+    const timeline = buildPlaybackTimeline(state.strokes);
+    let totalDuration = 0;
+    timeline.forEach(s => { totalDuration = Math.max(totalDuration, s.points[s.points.length - 1].t); });
+
+    // Match the panel's playback-speed slider: virtual (recorded) time advances
+    // `speed`x faster than real time, same relationship as live playback uses.
+    const speed = speedFactor(state.els.speed.value);
+
+    // Sample the recording at a fixed real-world rate rather than one GIF frame
+    // per pointer event — raw input events can fire 60+ times/sec, which makes
+    // for enormous, slow-to-encode files for very little visible benefit.
+    const baseRealInterval = 1000 / GIF_FPS; // desired on-screen ms between frames
+    let virtualInterval = baseRealInterval * speed; // how far to advance per frame
+    const estimatedFrames = Math.ceil(totalDuration / virtualInterval) + 1;
+    if (estimatedFrames > GIF_MAX_FRAMES) virtualInterval = totalDuration / GIF_MAX_FRAMES;
+    const realInterval = virtualInterval / speed; // actual GIF frame delay to encode
+
+    // Downscale big/high-DPI panels for export — encoding cost scales with
+    // pixels x frames, so this keeps export time and file size sane.
+    const w = state.cssW || 1, h = state.cssH || 1;
+    const scale = Math.min(1, GIF_MAX_DIM / Math.max(w, h));
+    const gw = Math.max(1, Math.round(w * scale));
+    const gh = Math.max(1, Math.round(h * scale));
+
+    const frameCanvas = document.createElement('canvas');
+    frameCanvas.width = gw;
+    frameCanvas.height = gh;
+    const fctx = frameCanvas.getContext('2d', { willReadFrequently: true });
+
+    const gif = GIFEncoder();
+    let t = 0, frameIndex = 0;
+    while (true) {
+      const virtual = Math.min(t, totalDuration);
+      fctx.setTransform(scale, 0, 0, scale, 0, 0);
+      paintPaper(fctx, w, h);
+      for (const stroke of timeline) {
+        let count = 0;
+        while (count < stroke.points.length && stroke.points[count].t <= virtual) count++;
+        if (count > 0) drawStrokeUpTo(fctx, stroke, count);
+      }
+      // quantize/applyPalette must be called with matching (default) formats,
+      // or colors come out wrong — see gifenc's README.
+      const { data } = fctx.getImageData(0, 0, gw, gh);
+      const palette = quantize(data, 256);
+      const index = applyPalette(data, palette);
+      const isLast = virtual >= totalDuration;
+      gif.writeFrame(index, gw, gh, {
+        palette,
+        delay: isLast ? Math.max(realInterval, 900) : realInterval, // hold the finished frame briefly
+        repeat: 0
+      });
+      frameIndex++;
+      // Yield periodically so the tab doesn't freeze while encoding longer clips.
+      if (frameIndex % 8 === 0) await new Promise(r => setTimeout(r, 0));
+      if (isLast) break;
+      t += virtualInterval;
+    }
+    gif.finish();
+    return new Blob([gif.bytes()], { type: 'image/gif' });
+  }
+
+  async function downloadAnimationPanel(state) {
+    if (!state.strokes.length) { flashStatus(state, 'nothing to animate yet'); return; }
+    if (!window.gifenc) { flashStatus(state, 'gif encoder not ready — try again'); return; }
+    if (state.building) return;
+    state.building = true;
+    state.els.copyGifBtn.disabled = true;
+    setStatus(state, 'building gif…');
+    try {
+      const blob = await buildGifBlob(state);
+      downloadBlob(blob, filenameFor(state) + '.gif');
+      flashStatus(state, 'animation downloaded ✓');
+    } catch (err) {
+      console.error(err);
+      flashStatus(state, 'gif export failed');
+    } finally {
+      state.building = false;
+      state.els.copyGifBtn.disabled = false;
+    }
+  }
+
+  function fitCanvas(state) {
+    const { canvas, page } = state.els;
+    const rect = page.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.max(1, Math.floor(rect.width));
+    const h = Math.max(1, Math.floor(rect.height));
+    if (state.cssW === w && state.cssH === h) return;
+    state.cssW = w; state.cssH = h; state.dpr = dpr;
+    canvas.width = Math.floor(w * dpr);
+    canvas.height = Math.floor(h * dpr);
+    canvas.style.width = w + 'px';
+    canvas.style.height = h + 'px';
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.scale(dpr, dpr);
+    state.ctx = ctx;
+    redrawAll(state);
+  }
+
+  function buildPlaybackTimeline(strokes) {
+    let shift = 0;
+    let prevEnd = null;
+    return strokes.map(stroke => {
+      const pts = stroke.points;
+      const start = pts[0].t;
+      if (prevEnd !== null) {
+        const gap = start - prevEnd;
+        if (gap > MAX_GAP_MS) shift += (gap - MAX_GAP_MS);
+      }
+      prevEnd = pts[pts.length - 1].t;
+      return { ...stroke, points: pts.map(p => ({ x: p.x, y: p.y, t: p.t - shift })) };
+    });
+  }
+
+  function playbackFrame(state, ts) {
+    if (state.playStart == null) state.playStart = ts;
+    const speed = speedFactor(state.els.speed.value);
+    const virtual = (ts - state.playStart) * speed;
+    clearCanvas(state);
+    let done = true;
+    for (const stroke of state.playTimeline) {
+      const startT = stroke.points[0].t;
+      if (virtual < startT) { done = false; continue; }
+      let count = 0;
+      while (count < stroke.points.length && stroke.points[count].t <= virtual) count++;
+      if (count < stroke.points.length) done = false;
+      drawStrokeUpTo(state.ctx, stroke, Math.max(count, 1));
+    }
+    if (!done) {
+      state.rafId = requestAnimationFrame(t => playbackFrame(state, t));
+    } else {
+      finishPlayback(state);
+    }
+  }
+
+  function playPanel(state) {
+    if (state.playing) { pausePanel(state); return; }
+    if (!state.strokes.length) { setStatus(state, 'nothing to play yet'); return; }
+    if (state.playTimelineDirty || !state.playTimeline) {
+      state.playTimeline = buildPlaybackTimeline(state.strokes);
+      state.playTimelineDirty = false;
+    }
+    state.playing = true;
+    state.els.canvas.style.pointerEvents = 'none';
+    state.els.playBtn.innerHTML = '&#10073;&#10073; Pause';
+    setStatus(state, 'playing…');
+    if (state.pausedAt != null) {
+      state.playStart += (performance.now() - state.pausedAt);
+      state.pausedAt = null;
+    } else {
+      state.playStart = null;
+    }
+    state.rafId = requestAnimationFrame(t => playbackFrame(state, t));
+  }
+
+  function pausePanel(state) {
+    if (!state.playing) return;
+    cancelAnimationFrame(state.rafId);
+    state.playing = false;
+    state.pausedAt = performance.now();
+    state.els.playBtn.innerHTML = '&#9654; Play';
+    setStatus(state, 'paused');
+  }
+
+  function finishPlayback(state) {
+    state.playing = false;
+    state.pausedAt = null;
+    state.els.playBtn.innerHTML = '&#9654; Play';
+    state.els.canvas.style.pointerEvents = 'auto';
+    setStatus(state, 'done');
+    redrawAll(state);
+    if (state.els.loop.checked) {
+      setTimeout(() => { if (!state.playing) playPanel(state); }, 700);
+    }
+  }
+
+  function undoPanel(state) {
+    if (state.playing) return;
+    state.strokes.pop();
+    state.playTimelineDirty = true;
+    redrawAll(state);
+    setStatus(state, state.strokes.length ? 'ready to play' : 'draw here');
+  }
+
+  function clearPanel(state) {
+    cancelAnimationFrame(state.rafId);
+    state.playing = false; state.pausedAt = null;
+    state.strokes = []; state.playTimeline = null; state.playTimelineDirty = true;
+    state.recordingStart = null;
+    state.els.canvas.style.pointerEvents = 'auto';
+    state.els.playBtn.innerHTML = '&#9654; Play';
+    clearCanvas(state);
+    setStatus(state, 'draw here');
+  }
+
+  function attachCanvasDrawing(state) {
+    const { canvas } = state.els;
+    let currentStroke = null;
+
+    function pos(e) {
+      return { x: e.offsetX, y: e.offsetY, t: performance.now() - state.recordingStart };
+    }
+
+    canvas.addEventListener('pointerdown', e => {
+      if (state.playing) return;
+      canvas.setPointerCapture(e.pointerId);
+      if (state.recordingStart == null) state.recordingStart = performance.now();
+      currentStroke = {
+        color: state.tool === 'eraser' ? '#000000' : state.color,
+        width: state.tool === 'eraser' ? Math.max(state.width, 14) : state.width,
+        erase: state.tool === 'eraser',
+        points: [pos(e)]
+      };
+      drawStrokeUpTo(state.ctx, currentStroke, 1);
+      setStatus(state, 'drawing…');
+    });
+
+    canvas.addEventListener('pointermove', e => {
+      if (!currentStroke) return;
+      currentStroke.points.push(pos(e));
+      drawStrokeUpTo(state.ctx, currentStroke, currentStroke.points.length);
+    });
+
+    function endStroke() {
+      if (!currentStroke) return;
+      state.strokes.push(currentStroke);
+      state.playTimelineDirty = true;
+      currentStroke = null;
+      setStatus(state, 'ready to play');
+    }
+    canvas.addEventListener('pointerup', endStroke);
+    canvas.addEventListener('pointercancel', endStroke);
+  }
+
+  function attachWidthHandle(state) {
+    const handle = state.els.widthHandle;
+    handle.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      const startX = e.clientX;
+      const startWidth = state.els.root.getBoundingClientRect().width;
+      handle.setPointerCapture(e.pointerId);
+      function onMove(ev) {
+        const newWidth = Math.max(MIN_PANEL_WIDTH, startWidth + (ev.clientX - startX));
+        state.els.root.style.flex = `0 0 ${newWidth}px`;
+      }
+      function onUp() {
+        handle.removeEventListener('pointermove', onMove);
+        handle.removeEventListener('pointerup', onUp);
+      }
+      handle.addEventListener('pointermove', onMove);
+      handle.addEventListener('pointerup', onUp);
+    });
+    handle.addEventListener('dblclick', () => { state.els.root.style.flex = '1 1 0%'; });
+  }
+
+  function attachHeightHandle(state) {
+    const handle = state.els.heightHandle;
+    handle.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      const startY = e.clientY;
+      const startHeight = state.els.page.getBoundingClientRect().height;
+      handle.setPointerCapture(e.pointerId);
+      function onMove(ev) {
+        const newHeight = Math.min(MAX_PANEL_HEIGHT, Math.max(MIN_PANEL_HEIGHT, startHeight + (ev.clientY - startY)));
+        state.els.page.style.flex = '0 0 auto';
+        state.els.page.style.height = newHeight + 'px';
+      }
+      function onUp() {
+        handle.removeEventListener('pointermove', onMove);
+        handle.removeEventListener('pointerup', onUp);
+      }
+      handle.addEventListener('pointermove', onMove);
+      handle.addEventListener('pointerup', onUp);
+    });
+    handle.addEventListener('dblclick', () => {
+      state.els.page.style.flex = '1 1 auto';
+      state.els.page.style.height = '';
+    });
+  }
+
+  function createSection() {
+    const id = ++counter;
+    const node = template.content.firstElementChild.cloneNode(true);
+    board.appendChild(node);
+
+    const els = {
+      root: node,
+      swatches: Array.from(node.querySelectorAll('.swatch')),
+      penColor: node.querySelector('.pen-color'),
+      penWidth: node.querySelector('.pen-width'),
+      eraserBtn: node.querySelector('.eraser-btn'),
+      speed: node.querySelector('.section-speed'),
+      loop: node.querySelector('.loop-toggle'),
+      removeBtn: node.querySelector('.remove-btn'),
+      undoBtn: node.querySelector('.undo-btn'),
+      clearBtn: node.querySelector('.clear-btn'),
+      playBtn: node.querySelector('.play-btn'),
+      copyPngBtn: node.querySelector('.copy-png-btn'),
+      copyGifBtn: node.querySelector('.copy-gif-btn'),
+      status: node.querySelector('.status'),
+      page: node.querySelector('.page'),
+      canvas: node.querySelector('.ink-canvas'),
+      heightHandle: node.querySelector('.height-handle'),
+      widthHandle: node.querySelector('.width-handle')
+    };
+
+    els.speed.value = globalSpeed.value;
+
+    const state = {
+      id, els,
+      tool: 'pen',
+      color: '#1a1a1a',
+      width: 4,
+      strokes: [],
+      recordingStart: null,
+      playing: false,
+      pausedAt: null,
+      playStart: null,
+      playTimeline: null,
+      playTimelineDirty: true,
+      building: false,
+      statusRevertTimer: null,
+      rafId: null,
+      ctx: null,
+      cssW: 0, cssH: 0, dpr: 1
+    };
+    sections.set(id, state);
+
+    els.swatches.forEach(sw => {
+      sw.addEventListener('click', () => {
+        state.color = sw.dataset.color;
+        els.penColor.value = sw.dataset.color;
+        els.swatches.forEach(s => s.classList.toggle('active', s === sw));
+        state.tool = 'pen';
+        els.eraserBtn.classList.remove('active');
+      });
+    });
+    els.penColor.addEventListener('input', () => {
+      state.color = els.penColor.value;
+      els.swatches.forEach(s => s.classList.remove('active'));
+      state.tool = 'pen';
+      els.eraserBtn.classList.remove('active');
+    });
+    els.penWidth.addEventListener('change', () => { state.width = Number(els.penWidth.value); });
+    els.eraserBtn.addEventListener('click', () => {
+      state.tool = state.tool === 'eraser' ? 'pen' : 'eraser';
+      els.eraserBtn.classList.toggle('active', state.tool === 'eraser');
+    });
+
+    els.removeBtn.addEventListener('click', () => removeSection(id));
+    els.undoBtn.addEventListener('click', () => undoPanel(state));
+    els.clearBtn.addEventListener('click', () => clearPanel(state));
+    els.playBtn.addEventListener('click', () => playPanel(state));
+    els.copyPngBtn.addEventListener('click', () => copyImagePanel(state));
+    els.copyGifBtn.addEventListener('click', () => downloadAnimationPanel(state));
+
+    attachCanvasDrawing(state);
+    attachWidthHandle(state);
+    attachHeightHandle(state);
+
+    state.resizeObserver = new ResizeObserver(() => fitCanvas(state));
+    state.resizeObserver.observe(els.page);
+
+    return state;
+  }
+
+  function removeSection(id) {
+    if (sections.size <= 1) return;
+    const state = sections.get(id);
+    if (!state) return;
+    cancelAnimationFrame(state.rafId);
+    clearTimeout(state.statusRevertTimer);
+    if (state.resizeObserver) state.resizeObserver.disconnect();
+    state.els.root.remove();
+    sections.delete(id);
+  }
+
+  function playAll() { sections.forEach(state => { if (!state.playing) playPanel(state); }); }
+  function pauseAll() { sections.forEach(state => { if (state.playing) pausePanel(state); }); }
+  function clearAll() { sections.forEach(state => clearPanel(state)); }
+
+  document.getElementById('addSection').addEventListener('click', () => createSection());
+  document.getElementById('playAll').addEventListener('click', playAll);
+  document.getElementById('pauseAll').addEventListener('click', pauseAll);
+  document.getElementById('clearAll').addEventListener('click', clearAll);
+  document.getElementById('printBoard').addEventListener('click', () => window.print());
+  globalSpeed.addEventListener('input', () => {
+    sections.forEach(state => { state.els.speed.value = globalSpeed.value; });
+  });
+
+  for (let i = 0; i < INITIAL_PANEL_COUNT; i++) createSection();
+})();
+</script>
+</body>
+</html>
